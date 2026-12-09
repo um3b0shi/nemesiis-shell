@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local configuration and evidence
+.env
+.env.*
+!.env.example
+evidence/
+captures/
+lab-evidence/
+*.log
+*.pcap
+*.pcapng
+
+# Private research notes and locally acquired Microsoft artifacts
+POC.md
+NemesIIS-analysis.md
+System.Web.VULN-*.decompiled.cs
+winkit/
+*.delta
+*.dll
+*.exe

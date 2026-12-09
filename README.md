@@ -1,0 +1,196 @@
+# NemesIIS constrained validator
+
+This repository contains a deliberately bounded proof of concept for
+CVE-2026-142748, also known as NemesIIS. It sends a single crafted HTTP request
+at a time to one explicit IIS target and requires execution evidence in the
+response before reporting confirmation.
+
+The default `dual` mode performs no process creation. Injected VB returns a
+fresh client-generated nonce in both a response header and the exact response
+body. An optional `whoami-hostname` mode exists for isolated demonstrations; it
+can execute only the literal `whoami.exe` command and also reads
+`Environment.MachineName`. There is no arbitrary-command, callback, file-read,
+file-write, persistence, or privilege-escalation facility.
+
+> Use this software only on systems you own or are explicitly authorized to
+> test. A successful validation still executes injected code in the IIS worker
+> process and creates security telemetry.
+
+Microsoft fixed the vulnerability in the December 8, 2026 .NET Framework
+security updates. Patch first; this tool is for controlled validation and
+research, not as a substitute for patch-state inventory.
+
+## Repository contents
+
+- `Test-NemesIIS-PoC.py` — single-target remote validator.
+- `Test-NemesIIS.ps1` — read-only local `System.Web.dll` patch-state check.
+- `DETECTION.md` — network and host detection guidance.
+- `tests/test_poc.py` — offline unit tests; no network traffic.
+
+The scripts use only the Python and PowerShell standard environments. No
+third-party Python packages are required.
+
+## Safety boundary
+
+The validator intentionally enforces the following limits:
+
+- one explicit target per invocation;
+- an affirmative `--confirm-authorized` flag before any connection;
+- no redirect following;
+- no credentials in target URLs;
+- no user-supplied VB or command string;
+- at most eight explicit WinSxS candidates;
+- one request per unique candidate, stopping on the first confirmation;
+- response headers bounded to 64 KiB and total response capture to 1 MiB; and
+- offline request inspection through `--dry-run` or `--request-base64`.
+
+The `whoami-hostname` mode launches a process through `WScript.Shell.Exec`. It is
+therefore noisier and higher impact than the marker modes and should be limited
+to a disposable lab. The default `dual` mode is the appropriate validation mode
+for most authorized testing.
+
+## Requirements
+
+- Python 3.10 or newer for the remote validator.
+- Windows PowerShell for the optional local patch-state script.
+- An IIS site using classic ASP.NET on .NET Framework. ASP.NET Core is not in
+  scope for this vulnerability.
+
+## Inspect a request without sending it
+
+Generate one request for review:
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --dry-run \
+  --winsxs-component 'EXACT_COMPONENT_NAME' \
+  https://iis-lab.example
+```
+
+Or export the exact bytes as Base64 for controlled loopback diagnostics:
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --request-base64 \
+  --winsxs-component 'EXACT_COMPONENT_NAME' \
+  http://127.0.0.1
+```
+
+Neither offline mode opens a network connection.
+
+## Run the default marker validation
+
+When the exact WinSxS component is known:
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --confirm-authorized \
+  --show-response \
+  --winsxs-component 'EXACT_COMPONENT_NAME' \
+  https://iis-lab.example
+```
+
+To try the two bounded component names carried by this repository:
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --confirm-authorized \
+  --try-known-components \
+  https://iis-lab.example
+```
+
+The built-in list contains one Windows Server 2022 lab-validated x86 component
+and one x86 component published in the Searchlight Cyber write-up. It is not an
+exhaustive component catalog. A 404 or an inconclusive result can reflect a
+different WinSxS name, patching, request filtering, modern path handling,
+application routing, or a proxy—not safety.
+
+An administrator can obtain the exact local candidates with:
+
+```powershell
+Get-ChildItem "$env:WINDIR\WinSxS\*_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_*" -Directory |
+    Where-Object { Test-Path (Join-Path $_.FullName 'default.aspx') } |
+    Select-Object -ExpandProperty Name
+```
+
+## Optional lab-only identity demonstration
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --confirm-authorized \
+  --signal-mode whoami-hostname \
+  --show-response \
+  --winsxs-component 'EXACT_COMPONENT_NAME' \
+  https://iis-lab.example
+```
+
+The expected fixed format is:
+
+```text
+HOST:<machine>,ID:<domain\identity>
+```
+
+The combined hostname-and-identity payload has offline construction and parser
+coverage. The earlier fixed `whoami.exe` form was remotely confirmed in an
+isolated Windows Server 2022 lab; do not describe the combined form as remotely
+confirmed until it has also been reproduced live.
+
+## Results and exit codes
+
+Success requires an injected value, not merely an HTTP status:
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | The expected fixed execution signal was confirmed |
+| `1` | Inconclusive; no expected signal was observed |
+| `2` | Input, TLS, network, or HTTP parsing error |
+
+The default mode accepts either the exact nonce header or the exact decoded
+body as confirmation and reports when both are present. The identity mode
+requires both a syntactically valid hostname and a Windows-style
+`domain\identity` result.
+
+## Check local patch state
+
+On the Windows host:
+
+```powershell
+.\Test-NemesIIS.ps1
+```
+
+This is read-only and makes no network request. It checks the discovered
+`System.Web.dll` copies against the fixed 4.x builds. The .NET Framework 3.5
+fixed build is OS-dependent, so that branch is deliberately reported as
+indeterminate rather than risking a false-safe result.
+
+## Offline verification
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 -m py_compile Test-NemesIIS-PoC.py
+```
+
+The tests use synthetic responses and monkey-patched transport functions. They
+do not contact a target.
+
+## Research provenance
+
+This implementation was developed from the public Searchlight Cyber technical
+write-up and independently reproduced in a personally funded, isolated AWS lab.
+It does not claim discovery of the vulnerability or the exploit chain.
+
+Other public implementations were reviewed only after this validator had been
+developed. No source code was copied from them. Because public implementations
+now use similar primitives and evidence signals, the development notes, lab
+output, and local history should be retained when documenting independent work.
+
+## References
+
+- [Microsoft Security Update Guide: CVE-2026-142748](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748)
+- [Searchlight Cyber: NemesIIS technical write-up](https://www.slcyber.io/research/nemesiis-writeup)
+- [VulnCheck: early technical observations](https://www.vulncheck.com/blog/cve-2026-142748-nemesiis)
+- [Corelight: open-source network detections](https://github.com/corelight/cve-2026-142748)
+
+## License
+
+Released under the [MIT License](LICENSE).
