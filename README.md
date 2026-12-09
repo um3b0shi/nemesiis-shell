@@ -10,18 +10,18 @@ fresh client-generated nonce in both a response header and the exact response
 body. An optional `whoami-hostname` mode executes only the literal
 `whoami.exe` command and also reads `Environment.MachineName`.
 
-The lab-only `command` mode accepts one short caller-supplied command line. That
+The lab-only `command` mode accepts a caller-supplied command line. That
 is arbitrary OS command execution in the IIS application-pool context. Although
-the client limits target count, request count, input length, and VB delimiters,
-the supplied command can perform any action permitted to that identity.
+the client limits target count and request count, the supplied command can
+perform any action permitted to that identity.
 
 > Use this software only on systems you own or are explicitly authorized to
 > test. A successful validation still executes injected code in the IIS worker
 > process and creates security telemetry.
 
 > `command` mode is an active exploit, not a harmless scanner. Use it only in a
-> disposable, isolated lab. Commands and their output can appear in the request
-> path, terminal history, IIS/HTTP.sys logs, proxies, WAFs, and EDR telemetry.
+> disposable, isolated lab. Commands and their output can appear in request
+> headers, terminal history, IIS/HTTP.sys logs, proxies, WAFs, and EDR telemetry.
 
 Microsoft fixed the vulnerability in the December 8, 2026 .NET Framework
 security updates. Patch first; this tool is for controlled validation and
@@ -165,8 +165,8 @@ filtering on percent-encoded slashes and backslashes, so commands like
 work directly. Do not pass passwords, tokens, or other secrets: the command
 can appear in IIS logs, proxies, WAFs, and EDR telemetry.
 
-This mode has offline construction and parser coverage but has not yet been
-independently live-validated in the documented lab.
+Command mode and the interactive shell have been live-validated against an
+isolated Windows Server 2022 lab instance.
 
 ## Interactive command shell
 
