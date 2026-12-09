@@ -2,10 +2,17 @@
 
 ## Authorized use
 
-This repository contains an active validation request for a remote code
-execution vulnerability. Use it only against systems you own or have explicit
-permission to test. Do not use public infrastructure, third-party hosts, or a
-production environment merely to determine whether the script works.
+This repository contains an active exploit path for a remote code execution
+vulnerability. Use it only against systems you own or have explicit permission
+to test. Do not use public infrastructure, third-party hosts, or a production
+environment merely to determine whether the script works.
+
+The default marker mode does not create a process. The optional `command` mode
+accepts a caller-supplied OS command and can perform any action available to the
+IIS application-pool identity. Its confirmation flags and single-target limits
+communicate intent and reduce accidental use; they are not a security boundary.
+Never place credentials or secrets in a command because the request path can be
+recorded by multiple logging layers.
 
 The safest operational sequence is:
 

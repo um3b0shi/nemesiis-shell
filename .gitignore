@@ -17,6 +17,8 @@ venv/
 .env
 .env.*
 !.env.example
+.glm-codex-model.json
+run-glm-codex.sh
 evidence/
 captures/
 lab-evidence/
@@ -25,6 +27,7 @@ lab-evidence/
 *.pcapng
 
 # Private research notes and locally acquired Microsoft artifacts
+DETECTION.md
 POC.md
 NemesIIS-analysis.md
 System.Web.VULN-*.decompiled.cs

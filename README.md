@@ -1,4 +1,4 @@
-# NemesIIS constrained validator
+# NemesIIS validator and lab PoC
 
 This repository contains a deliberately bounded proof of concept for
 CVE-2026-142748, also known as NemesIIS. It sends a single crafted HTTP request
@@ -7,14 +7,21 @@ response before reporting confirmation.
 
 The default `dual` mode performs no process creation. Injected VB returns a
 fresh client-generated nonce in both a response header and the exact response
-body. An optional `whoami-hostname` mode exists for isolated demonstrations; it
-can execute only the literal `whoami.exe` command and also reads
-`Environment.MachineName`. There is no arbitrary-command, callback, file-read,
-file-write, persistence, or privilege-escalation facility.
+body. An optional `whoami-hostname` mode executes only the literal
+`whoami.exe` command and also reads `Environment.MachineName`.
+
+The lab-only `command` mode accepts one short caller-supplied command line. That
+is arbitrary OS command execution in the IIS application-pool context. Although
+the client limits target count, request count, input length, and VB delimiters,
+the supplied command can perform any action permitted to that identity.
 
 > Use this software only on systems you own or are explicitly authorized to
 > test. A successful validation still executes injected code in the IIS worker
 > process and creates security telemetry.
+
+> `command` mode is an active exploit, not a harmless scanner. Use it only in a
+> disposable, isolated lab. Commands and their output can appear in the request
+> path, terminal history, IIS/HTTP.sys logs, proxies, WAFs, and EDR telemetry.
 
 Microsoft fixed the vulnerability in the December 8, 2026 .NET Framework
 security updates. Patch first; this tool is for controlled validation and
@@ -24,7 +31,6 @@ research, not as a substitute for patch-state inventory.
 
 - `Test-NemesIIS-PoC.py` — single-target remote validator.
 - `Test-NemesIIS.ps1` — read-only local `System.Web.dll` patch-state check.
-- `DETECTION.md` — network and host detection guidance.
 - `tests/test_poc.py` — offline unit tests; no network traffic.
 
 The scripts use only the Python and PowerShell standard environments. No
@@ -36,18 +42,22 @@ The validator intentionally enforces the following limits:
 
 - one explicit target per invocation;
 - an affirmative `--confirm-authorized` flag before any connection;
+- a second `--confirm-command-execution` flag before live `command` mode;
 - no redirect following;
 - no credentials in target URLs;
-- no user-supplied VB or command string;
+- no user-supplied VB; command strings containing VB quote delimiters are
+  rejected;
 - at most eight explicit WinSxS candidates;
 - one request per unique candidate, stopping on the first confirmation;
+- exactly one component in `command` mode, preventing command retries across a
+  candidate list;
 - response headers bounded to 64 KiB and total response capture to 1 MiB; and
 - offline request inspection through `--dry-run` or `--request-base64`.
 
-The `whoami-hostname` mode launches a process through `WScript.Shell.Exec`. It is
-therefore noisier and higher impact than the marker modes and should be limited
-to a disposable lab. The default `dual` mode is the appropriate validation mode
-for most authorized testing.
+The `whoami-hostname` and `command` modes launch a process through
+`WScript.Shell.Exec`. They are noisier and higher impact than the marker modes.
+The default `dual` mode is the appropriate choice when server-side code
+execution is sufficient evidence.
 
 ## Requirements
 
@@ -135,6 +145,27 @@ coverage. The earlier fixed `whoami.exe` form was remotely confirmed in an
 isolated Windows Server 2022 lab; do not describe the combined form as remotely
 confirmed until it has also been reproduced live.
 
+## Compact caller-supplied command demonstration
+
+```sh
+python3 Test-NemesIIS-PoC.py \
+  --confirm-authorized \
+  --confirm-command-execution \
+  --signal-mode command \
+  --command 'whoami.exe' \
+  --show-response \
+  --winsxs-component 'EXACT_COMPONENT_NAME' \
+  https://iis-lab.example
+```
+
+The response begins with `CMD:<nonce>:`. The command is percent-escaped, and the
+client enforces the 260-character injected-segment limit. Quote characters that
+could alter the generated VB string are rejected. Do not pass passwords, tokens,
+or other secrets: the command is embedded in the URL and can be logged.
+
+This mode has offline construction and parser coverage but has not yet been
+independently live-validated in the documented lab.
+
 ## Results and exit codes
 
 Success requires an injected value, not merely an HTTP status:
@@ -148,7 +179,8 @@ Success requires an injected value, not merely an HTTP status:
 The default mode accepts either the exact nonce header or the exact decoded
 body as confirmation and reports when both are present. The identity mode
 requires both a syntactically valid hostname and a Windows-style
-`domain\identity` result.
+`domain\identity` result. Command mode requires the nonce-bound `CMD:` response
+prefix; an HTTP status alone is never treated as confirmation.
 
 ## Check local patch state
 
@@ -161,7 +193,9 @@ On the Windows host:
 This is read-only and makes no network request. It checks the discovered
 `System.Web.dll` copies against the fixed 4.x builds. The .NET Framework 3.5
 fixed build is OS-dependent, so that branch is deliberately reported as
-indeterminate rather than risking a false-safe result.
+indeterminate rather than risking a false-safe result. Its verdict describes
+files on disk; restart affected workers or the server after patching so an old
+assembly is not left loaded.
 
 ## Offline verification
 
@@ -177,12 +211,9 @@ do not contact a target.
 
 This implementation was developed from the public Searchlight Cyber technical
 write-up and independently reproduced in a personally funded, isolated AWS lab.
-It does not claim discovery of the vulnerability or the exploit chain.
-
-Other public implementations were reviewed only after this validator had been
-developed. No source code was copied from them. Because public implementations
-now use similar primitives and evidence signals, the development notes, lab
-output, and local history should be retained when documenting independent work.
+It does not claim discovery or priority for the vulnerability or exploit chain.
+Other public implementations were reviewed later for comparison; no source code
+was copied from them.
 
 ## References
 

@@ -90,6 +90,17 @@ class RequestConstructionTests(unittest.TestCase):
                 "x" * 80,
             )
 
+    def test_command_rejects_vb_string_delimiters(self) -> None:
+        for delimiter in POC.VB_STRING_DELIMITERS:
+            with self.subTest(delimiter=delimiter), self.assertRaises(POC.ProbeError):
+                POC.build_probe_path(
+                    self.target,
+                    self.nonce,
+                    self.component,
+                    "command",
+                    f"whoami{delimiter}",
+                )
+
     def test_path_has_expected_traversal_counts(self) -> None:
         path = POC.build_probe_path(
             self.target, self.nonce, self.component, "dual"
@@ -210,6 +221,55 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn(
             "--command requires --signal-mode command", stderr.getvalue()
         )
+
+    def test_live_command_requires_second_confirmation(self) -> None:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            POC.main(
+                [
+                    "--confirm-authorized",
+                    "--signal-mode",
+                    "command",
+                    "https://example.invalid",
+                ]
+            )
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("requires --confirm-command-execution", stderr.getvalue())
+
+    def test_command_mode_rejects_component_iteration(self) -> None:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            POC.main(
+                [
+                    "--dry-run",
+                    "--signal-mode",
+                    "command",
+                    "--try-known-components",
+                    "https://example.invalid",
+                ]
+            )
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("requires exactly one WinSxS component", stderr.getvalue())
+
+    def test_command_dry_run_never_calls_transport(self) -> None:
+        stdout = io.StringIO()
+        with mock.patch.object(
+            POC, "receive_response", side_effect=AssertionError("network called")
+        ), contextlib.redirect_stdout(stdout):
+            result = POC.main(
+                [
+                    "--dry-run",
+                    "--signal-mode",
+                    "command",
+                    "--command",
+                    "whoami.exe",
+                    "--winsxs-component",
+                    POC.SERVER_2022_COMPONENT,
+                    "https://example.invalid",
+                ]
+            )
+        self.assertEqual(result, 0)
+        self.assertIn("Expected success body: CMD:", stdout.getvalue())
 
     def test_component_attempt_cap(self) -> None:
         argv = ["--confirm-authorized", "https://example.invalid"]

@@ -67,7 +67,8 @@ $results = foreach ($p in $paths) {
 
 if (-not $results) {
     Write-Host "No System.Web.dll found — classic ASP.NET (.NET Framework) does not appear to be installed." -ForegroundColor Yellow
-    return
+    Write-Host "VERDICT: INDETERMINATE — no candidate assembly was readable." -ForegroundColor Yellow
+    exit 3
 }
 
 $results | Sort-Object Status, Path | Format-Table -AutoSize
@@ -79,20 +80,21 @@ try {
 } catch { }
 
 # Relevant December 2026 KBs (best effort; KB varies by OS/branch)
-$kbs = 'KB5134786','KB5137290','KB5137289','KB5137288','KB5137287','KB5137285','KB5137286',
-       'KB5137282','KB5137284','KB5137295','KB5137297','KB5137299','KB5134786','KB5138063'
+$kbs = 'KB5134786','KB5137290','KB5137289','KB5137288','KB5137287','KB5137285',
+       'KB5137282','KB5137284','KB5137295','KB5137297','KB5137299','KB5138063'
 $hot = Get-HotFix -ErrorAction SilentlyContinue | Where-Object { $kbs -contains $_.HotFixID }
 if ($hot) { Write-Host "Relevant NemesIIS KB(s) installed:" ($hot.HotFixID -join ', ') -ForegroundColor Green }
 
 # Overall verdict
-$unpatched = $results | Where-Object Status -eq 'UNPATCHED'
+$unpatched = @($results | Where-Object Status -eq 'UNPATCHED')
+$unknown = @($results | Where-Object Status -eq 'UNKNOWN')
 Write-Host ""
 if ($unpatched) {
     Write-Host "VERDICT: UNPATCHED System.Web.dll for CVE-2026-142748." -ForegroundColor Red
     Write-Host ("  {0} System.Web.dll copy/copies below the fixed build. Apply the Dec 2026 .NET Framework update." -f $unpatched.Count)
     Write-Host "  This is patch-state evidence; validate IIS/ASP.NET exposure separately."
     exit 2
-} elseif ($results | Where-Object Status -eq 'UNKNOWN') {
+} elseif ($unknown.Count -gt 0) {
     Write-Host "VERDICT: INDETERMINATE for one or more copies (notably 3.5/CLR2) — confirm against the per-OS KB." -ForegroundColor Yellow
     exit 3
 } else {
