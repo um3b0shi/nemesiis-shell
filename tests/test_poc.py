@@ -331,7 +331,7 @@ class CommandLineTests(unittest.TestCase):
         with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
             POC.main(argv)
         self.assertEqual(error.exception.code, 2)
-        self.assertIn("no more than 8 unique", stderr.getvalue())
+        self.assertIn("no more than 26 unique", stderr.getvalue())
 
 
 if __name__ == "__main__":
