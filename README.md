@@ -1,5 +1,9 @@
 # NemesIIS validator and lab PoC
 
+> ⚠️ **This tool is for authorized security testing and research only.**
+> Unauthorized access to computer systems is illegal. Use it only on systems
+> you own or have explicit written permission to test.
+
 This repository contains a deliberately bounded proof of concept for
 CVE-2026-142748, also known as NemesIIS. It sends a single crafted HTTP request
 at a time to one explicit IIS target and requires execution evidence in the
